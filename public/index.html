@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blitz Score · Vote</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <div class="kicker">BEFORE WORKSHOP 2</div>
+        <h1>Blitz Score: <span class="accent">ไอเดียเราใช่ S-Curve ไหม</span></h1>
+      </div>
+      <div class="brand">Far East<br>Fame Line</div>
+    </header>
+    <p class="sub">ให้คะแนนไอเดียของทีม 1–5 ในแต่ละข้อ</p>
+    <div id="nav"></div>
+
+    <label class="field">
+      <span>ชื่อผู้โหวต (Voter name)</span>
+      <input id="voter" placeholder="เช่น Team A / ชื่อคุณ" />
+    </label>
+
+    <div id="projects"></div>
+  </div>
+
+  <script type="module">
+    import { api, toast, navBar, escapeHtml } from "/common.js";
+    document.getElementById("nav").innerHTML = navBar("vote");
+
+    const voterInput = document.getElementById("voter");
+    voterInput.value = localStorage.getItem("voter") || "";
+    voterInput.addEventListener("input", () => localStorage.setItem("voter", voterInput.value));
+
+    const [cfg, projects] = await Promise.all([
+      api.get("/api/config"),
+      api.get("/api/projects"),
+    ]);
+    const { factors, passThreshold, maxScore } = cfg;
+    const root = document.getElementById("projects");
+
+    if (!projects.length) {
+      root.innerHTML = `<div class="empty">ยังไม่มีโปรเจกต์ — ไปที่หน้า <a href="/admin.html">Admin</a> เพื่อเพิ่มโปรเจกต์ก่อน</div>`;
+    }
+
+    for (const p of projects) {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <h2>${escapeHtml(p.name)}</h2>
+        ${p.description ? `<p class="desc">${escapeHtml(p.description)}</p>` : ""}
+        ${factors.map((f) => `
+          <div class="factor" data-key="${f.key}">
+            <div class="flabel">${escapeHtml(f.label)}</div>
+            <div class="fq">${escapeHtml(f.question)}</div>
+            <div class="scale">
+              ${[1,2,3,4,5].map((n) => `<button data-n="${n}">${n}</button>`).join("")}
+            </div>
+          </div>`).join("")}
+        <div class="runtotal">
+          <div><span class="muted">คะแนนรวม</span> <span class="num">0</span> / ${maxScore}</div>
+          <span class="pill revise">REVISE</span>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" disabled>ส่งคะแนน (Submit)</button>
+        </div>`;
+      root.appendChild(card);
+
+      const picks = {};
+      const numEl = card.querySelector(".num");
+      const pill = card.querySelector(".pill");
+      const submit = card.querySelector(".btn");
+
+      function refresh() {
+        const total = Object.values(picks).reduce((a, b) => a + b, 0);
+        numEl.textContent = total;
+        const ok = total >= passThreshold;
+        pill.className = "pill " + (ok ? "pass" : "revise");
+        pill.textContent = ok ? "PASS" : "REVISE";
+        submit.disabled = Object.keys(picks).length !== factors.length;
+      }
+
+      card.querySelectorAll(".factor").forEach((fEl) => {
+        const key = fEl.dataset.key;
+        fEl.querySelectorAll(".scale button").forEach((b) => {
+          b.addEventListener("click", () => {
+            fEl.querySelectorAll(".scale button").forEach((x) => x.classList.remove("sel"));
+            b.classList.add("sel");
+            picks[key] = Number(b.dataset.n);
+            refresh();
+          });
+        });
+      });
+
+      submit.addEventListener("click", async () => {
+        submit.disabled = true;
+        try {
+          await api.send("POST", "/api/votes", {
+            projectId: p.id,
+            voter: voterInput.value,
+            scores: picks,
+          });
+          submit.textContent = "ส่งแล้ว ✓";
+          toast("ส่งฟอร์มสำเร็จ");
+        } catch (e) {
+          toast("ผิดพลาด: " + e.message);
+          submit.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blitz Score · Results</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <div class="kicker">LIVE RESULTS</div>
+        <h1>ผลโหวต <span class="accent">Blitz Score</span></h1>
+      </div>
+      <div class="brand">Far East<br>Fame Line</div>
+    </header>
+    <p class="sub">เรียงตามคะแนนรวมเฉลี่ย (รีเฟรชอัตโนมัติทุก 5 วินาที)</p>
+    <div id="nav"></div>
+    <div id="board"></div>
+  </div>
+
+  <script type="module">
+    import { api, navBar, escapeHtml } from "/common.js";
+    document.getElementById("nav").innerHTML = navBar("results");
+
+    const cfg = await api.get("/api/config");
+    const { passThreshold, maxScore } = cfg;
+
+    async function render() {
+      const results = await api.get("/api/results");
+      const board = document.getElementById("board");
+      if (!results.length) {
+        board.innerHTML = `<div class="empty">ยังไม่มีโปรเจกต์/คะแนน</div>`;
+        return;
+      }
+      board.innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 14px">คะแนนเฉลี่ยรายโปรเจกต์</h2>
+          <div class="chart">
+            ${results.map((r) => `
+              <div class="chart-row">
+                <div class="clabel" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}</div>
+                <div class="ctrack"><div class="cfill pass" style="width:${(r.avgTotal / maxScore) * 100}%"></div></div>
+                <div class="cval">${r.avgTotal.toFixed(1)}</div>
+              </div>`).join("")}
+          </div>
+          <div class="chart-axis">
+            <div></div>
+            <div class="ascale"><span>0</span><span>${Math.round(maxScore / 2)}</span><span>${maxScore}</span></div>
+            <div></div>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <table>
+            <thead><tr><th>#</th><th>โปรเจกต์</th><th>โหวต</th><th>คะแนนรวม</th><th>คะแนนเฉลี่ย</th></tr></thead>
+            <tbody>
+              ${results.map((r, i) => `
+                <tr>
+                  <td class="rank">${i + 1}</td>
+                  <td>
+                    <div><b>${escapeHtml(r.name)}</b></div>
+                    <div class="bar" style="margin-top:6px"><i style="width:${(r.avgTotal / maxScore) * 100}%"></i></div>
+                  </td>
+                  <td>${r.voteCount}</td>
+                  <td><b>${r.sumTotal}</b></td>
+                  <td><b>${r.avgTotal.toFixed(1)}</b> <span class="muted">/ ${maxScore}</span></td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    render();
+    setInterval(render, 5000);
+  </script>
+</body>
+</html>
